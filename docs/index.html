@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Library catalogue, Royal Asiatic Society of Sri Lanka</title>
+<meta name="description" content="Search the books of the Royal Asiatic Society of Sri Lanka and see which are available.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="catalogue.css">
+<header>
+  <div class="wrap">
+    <p class="society">Royal Asiatic Society of Sri Lanka</p>
+    <h1>Find a book in the library</h1>
+    <form role="search" id="form">
+      <div class="leaf"><i></i><input type="search" id="q" aria-label="Title, author, subject or ISBN" placeholder="Title, author, subject or ISBN" autocomplete="off" autofocus><i></i></div>
+      <div class="filters">
+        <label>Language <select id="lang"><option value="">Any</option></select></label>
+        <label><input type="checkbox" id="free"> Available now</label>
+      </div>
+    </form>
+  </div>
+</header>
+<main class="wrap">
+  <p id="count" role="status">Loading the catalogue</p>
+  <ul id="list"></ul>
+  <button id="more" hidden>Show more books</button>
+</main>
+<footer class="wrap"><p id="updated"></p></footer>
+<noscript><p class="wrap">This page needs JavaScript to search the catalogue.</p></noscript>
+<script type="module" src="catalogue.js"></script>
+</html>

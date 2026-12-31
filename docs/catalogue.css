@@ -1,0 +1,26 @@
+:root{--leaf:#17463a;--ground:#edf2ee;--ink:#15241f;--soft:#526760;--line:#c9d6ce;--ola:#e2cd95;--turmeric:#e3a72f;--madder:#a1322a;--ok:#1d6b4f;
+  --title:'Abhaya Libre','Nirmala UI','Noto Serif Tamil',serif;--text:'Yaldevi','Nirmala UI','Noto Sans Tamil',system-ui,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 1.05rem/1.5 var(--text)}
+.wrap{max-width:62rem;margin:auto;padding:0 1.25rem}
+header{background:var(--leaf);color:#fff;padding:1.5rem 0 1.4rem}
+.society{margin:0 0 2.2rem;color:#c9ddd3}
+h1{font:700 clamp(2.2rem,6vw,3.7rem)/1.05 var(--title);margin:0 0 1.4rem}
+/* The search box is an ola leaf: the long palm-leaf page, with its two holes for the binding cord */
+.leaf{display:flex;align-items:center;gap:1.1rem;background:var(--ola);padding:0 1.6rem;border-radius:5px}
+.leaf i{flex:none;width:.95rem;height:.95rem;border-radius:50%;background:var(--leaf)}
+.leaf input{flex:1;min-width:0;border:0;background:none;font:400 1.35rem var(--text);color:var(--ink);padding:1.1rem 0;outline:0}
+.leaf input::placeholder{color:#5d5026;opacity:1}.leaf:focus-within{box-shadow:0 0 0 4px var(--turmeric)}
+.filters{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin-top:1rem;align-items:center}
+.filters select{font:inherit;color:inherit;background:var(--leaf);border:1px solid #7fa394;border-radius:5px;padding:.25rem .5rem}
+.filters input{width:1.1rem;height:1.1rem;vertical-align:-.15rem;accent-color:var(--turmeric)}
+:focus-visible{outline:3px solid var(--turmeric);outline-offset:2px}
+main{padding-top:1.4rem!important}#count{color:var(--soft);margin:0 0 .5rem}
+ul{list-style:none;margin:0;padding:0}li{border-bottom:1px solid var(--line)}
+summary{display:grid;grid-template-columns:1fr auto;gap:.1rem 1.5rem;padding:.9rem 0;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary b{font:700 1.4rem/1.2 var(--title)}summary:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.by{grid-column:1;color:var(--soft)}.state{grid-row:1/3;grid-column:2;text-align:right;font-weight:600;color:var(--ok)}.state.out{color:var(--madder)}.state small{display:block;font-weight:400;color:var(--soft)}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1.5rem;margin:0 0 1.2rem}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+#more{font:600 1rem var(--text);margin:1.5rem 0;padding:.7rem 1.3rem;border:0;border-radius:6px;background:var(--leaf);color:#fff;cursor:pointer}
+footer{padding-top:1.5rem!important;padding-bottom:2.5rem!important;color:var(--soft);font-size:.95rem}
+@media(max-width:34rem){.leaf{padding:0 .9rem;gap:.7rem}.leaf input{font-size:1.1rem}.society{margin-bottom:1.4rem}summary{gap:.1rem .9rem}summary b{font-size:1.2rem}}

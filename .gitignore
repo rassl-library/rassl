@@ -1,0 +1,7 @@
+# Everything private lives in data/: member records, photos, passwords, tokens.
+# This repository is public, so data/ must never be committed.
+/data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
