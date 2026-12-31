@@ -16,7 +16,7 @@ Library system for the Royal Asiatic Society of Sri Lanka. It runs on one comput
 On the library computer, open **PowerShell** from the Start menu, paste this line and press Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/iamarasinghe96/rassl/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/rassl-library/rassl/main/install.ps1 | iex
 ```
 
 It installs Git, Python and Tesseract, puts the system in `C:\RASSL` and adds a **RASSL Library** icon to the desktop. Say Yes if Windows asks for permission. The first time you open it, you set the staff password.
@@ -70,10 +70,10 @@ A book is filed without review only when the barcode, the online record and the 
 2. In the repository, open **Settings, Pages**, choose **Deploy from a branch**, `main`, folder `/docs`.
 3. Add the GitHub token in Admin and press **Publish now**. After that, changes are published every 30 minutes.
 
-The site is then at `https://iamarasinghe96.github.io/rassl/`. To show it at `royalasiaticsociety.lk/library`, add this to that page:
+The site is then at `https://rassl-library.github.io/rassl/`. To show it at `royalasiaticsociety.lk/library`, add this to that page:
 
 ```html
-<iframe src="https://iamarasinghe96.github.io/rassl/" title="Library catalogue" style="width:100%;height:90vh;border:0"></iframe>
+<iframe src="https://rassl-library.github.io/rassl/" title="Library catalogue" style="width:100%;height:90vh;border:0"></iframe>
 ```
 
 ## Where things are kept

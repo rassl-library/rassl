@@ -22,7 +22,7 @@ DEFAULTS = {
     "loan_days": "14", "max_loans": "3",
     "auto_accept": "1", "keep_covers": "thumb",
     "online_check": "1", "ai_model": "gemini-flash-lite-latest",
-    "github_repo": "iamarasinghe96/rassl", "github_branch": "main", "github_path": "docs/data",
+    "github_repo": "rassl-library/rassl", "github_branch": "main", "github_path": "docs/data",
     "auto_publish": "1", "backup_folder": "",
     "card_back": "If found, please return this card to the Royal Asiatic Society of Sri Lanka.",
 }

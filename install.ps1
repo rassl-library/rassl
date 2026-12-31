@@ -1,9 +1,9 @@
 # Installs the RASSL library system on a Windows computer and puts one icon on the desktop.
-# Run in PowerShell:  irm https://raw.githubusercontent.com/iamarasinghe96/rassl/main/install.ps1 | iex
+# Run in PowerShell:  irm https://raw.githubusercontent.com/rassl-library/rassl/main/install.ps1 | iex
 # Safe to run again: it repairs the installation and never touches the data folder.
 & {
     $ErrorActionPreference = 'Stop'
-    $repo = 'https://github.com/iamarasinghe96/rassl.git'
+    $repo = 'https://github.com/rassl-library/rassl.git'
     $folder = 'C:\RASSL'
 
     function Update-Path {
