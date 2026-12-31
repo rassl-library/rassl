@@ -15,7 +15,7 @@ import numpy as np
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import backup, db, extract, ocr, publish, worker
+from . import backup, cloud, db, extract, ocr, publish, worker
 
 SECRET_KEYS = ["gemini_key", "google_books_key", "github_token"]
 SETTINGS = [k for k in db.DEFAULTS if not k.endswith("_next")]
@@ -102,6 +102,14 @@ def routes(app):
 
     @app.after_request
     def headers(r):
+        if request.path == "/static/connect.html":
+            # The one page that talks to Google, so it needs wider permissions than the rest
+            home = cloud.config().get("authDomain", "")
+            r.headers["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' https://apis.google.com; img-src 'self' data:; "
+                f"frame-src https://{home}; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-ancestors 'none'")
+            r.headers["Cache-Control"] = "no-cache"
+            return r
         r.headers["X-Content-Type-Options"] = "nosniff"
         r.headers["Referrer-Policy"] = "no-referrer"
         r.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; "
@@ -481,6 +489,22 @@ def routes(app):
         return jsonify(title=b["title"], due=due)
 
     # ---- admin
+    @app.post("/api/firebase")
+    def firebase_login():
+        try:
+            cloud.connect(str(body().get("refresh_token") or ""))
+        except cloud.CloudProblem as e:
+            raise Problem(str(e)) from None
+        with db.tx() as c:
+            db.audit(c, "Website connected", cloud.ADMIN)
+        worker.wake_publish.set()
+        return jsonify(ok=True)
+
+    @app.post("/api/firebase/off")
+    def firebase_logout():
+        cloud.disconnect()
+        return jsonify(ok=True)
+
     @app.get("/api/admin")
     def admin():
         s = db.secrets()
@@ -491,6 +515,7 @@ def routes(app):
             counts={**db.row("SELECT COUNT(*) books, SUM(stage='review') review, SUM(status='lost') lost FROM books WHERE status!='deleted'"),
                     **db.row("SELECT COUNT(*) members FROM members"),
                     **db.row("SELECT COUNT(*) loans, SUM(due<?) late FROM loans WHERE returned_at IS NULL", (db.today(),))},
+            firebase={"set_up": bool(cloud.config()), "connected": cloud.connected(), "account": cloud.ADMIN},
             ai_waiting=db.row("SELECT COUNT(*) n FROM books WHERE ai='pending' AND status!='deleted'")["n"],
             covers_mb=round(sizes / 1e6), folder=str(db.DATA), tesseract=ocr.tesseract_langs(), problems=worker.state,
             last_backup=backups[-1].stem[8:] if backups else "", published_at=db.setting("published_at"),

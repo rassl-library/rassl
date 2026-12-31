@@ -232,7 +232,8 @@ async function adminPage() {
     ${a.tesseract.length < 2 ? html`<p class="warn">Sinhala and Tamil covers cannot be read on this computer yet. Install Tesseract, then run setup again. The README explains how.</p>` : ''}
     <div class="cols"><div>
       <h2>Public catalogue</h2><p class="quiet">${a.published_at ? 'Last published ' + new Date(a.published_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'Not published yet'}. Only reviewed books appear. Members and loans are never sent.</p>
-      <div class="bar"><button class="main" id="publish">Publish now</button><a class="btn" href="/catalogue/" target="_blank">Preview</a></div>
+      ${a.firebase.set_up && !a.firebase.connected ? html`<p class="warn">Connect the website first. Sign in once as ${a.firebase.account}.</p>` : a.firebase.connected ? html`<p class="quiet">Connected as ${a.firebase.account}. <button class="link" id="unlink">Disconnect</button></p>` : ''}
+      <div class="bar">${a.firebase.set_up && !a.firebase.connected ? html`<a class="btn" href="/static/connect.html">Sign in with Google</a>` : html`<button class="main" id="publish">Publish now</button>`}<a class="btn" href="/catalogue/" target="_blank">Preview</a></div>
       <h2>Backup</h2><p class="quiet">${a.last_backup ? 'Last daily backup ' + day(a.last_backup) : 'No backup yet'}. Kept in ${a.folder}</p>
       <div class="bar"><a class="btn" href="/api/backup.zip">Download backup</a><a class="btn" href="/api/backup.zip?covers=1">With cover photos</a><label class="btn bad">Restore a backup<input type="file" id="restore" accept=".zip" hidden></label></div>
       <h2>Spreadsheets</h2><div class="bar"><a class="btn" href="/api/export/books.csv">Books</a><a class="btn" href="/api/export/members.csv">Members</a><a class="btn" href="/api/export/loans.csv">Loans</a><label class="btn">Import books<input type="file" id="import" accept=".csv,text/csv" hidden></label></div>
@@ -247,7 +248,7 @@ async function adminPage() {
       <label>Cover photos after review<select name="keep_covers">${[['thumb', 'Keep small copies'], ['full', 'Keep full size'], ['none', 'Delete them']].map(([v, l]) => html`<option value="${v}" ${v === s.keep_covers ? 'selected' : ''}>${l}</option>`)}</select></label>
       ${key('google_books_key', 'Google Books key', 'Free. Without one, Google often refuses because its shared daily limit is used up.')}
       ${key('gemini_key', 'Gemini key', `Free, optional. Used only for books the catalogues could not confirm. ${a.ai_waiting} waiting. Do not turn on billing.`)}${t('ai_model', 'Gemini model')}
-      <h3>Publishing and backup</h3>${on('auto_publish', 'Publish changes every 30 minutes')}${key('github_token', 'GitHub token', 'Fine-grained, for this repository only, with Contents: Read and write.')}${t('github_repo', 'Repository')}${t('github_branch', 'Branch')}${t('github_path', 'Folder')}${t('backup_folder', 'Second backup folder', 'A USB drive or a synced folder, for example E:\\Library backup')}
+      <h3>Publishing and backup</h3>${on('auto_publish', a.firebase.set_up ? 'Publish changes within a minute' : 'Publish changes every 30 minutes')}${a.firebase.set_up ? on('publish_covers', 'Show front covers on the website') : html`${key('github_token', 'GitHub token', 'Fine-grained, for this repository only, with Contents: Read and write.')}${t('github_repo', 'Repository')}${t('github_branch', 'Branch')}${t('github_path', 'Folder')}`}${t('backup_folder', 'Second backup folder', 'A USB drive or a synced folder, for example E:\\Library backup')}
       <button class="main">Save settings</button></form></div></section>`);
   $('#set').onsubmit = attempt(async e => {
     const f = e.target, v = values(f);
@@ -256,9 +257,10 @@ async function adminPage() {
     await api('settings', v); toast('Settings saved'); adminPage();
   });
   $$('[data-forget]').forEach(b => b.onclick = attempt(async () => { await api('settings', { [b.dataset.forget]: '' }); toast('Key removed'); adminPage(); }));
-  $('#publish').onclick = attempt(async e => {
+  if ($('#unlink')) $('#unlink').onclick = attempt(async () => { await api('firebase/off', {}); toast('Disconnected'); adminPage(); });
+  if ($('#publish')) $('#publish').onclick = attempt(async e => {
     const b = e.target; b.disabled = true; b.textContent = 'Publishing';
-    try { const r = await api('publish', {}); toast(`Published ${plural(r.books, 'title')}. The website updates in a minute or two.`); await adminPage(); } finally { b.disabled = false; b.textContent = 'Publish now'; }
+    try { const r = await api('publish', {}); toast(`Published ${plural(r.books, 'title')}. The website is up to date.`); await adminPage(); } finally { b.disabled = false; b.textContent = 'Publish now'; }
   });
   $('#restore').onchange = attempt(async e => {
     const file = e.target.files[0]; e.target.value = '';

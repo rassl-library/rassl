@@ -7,10 +7,10 @@ from datetime import datetime
 
 from rapidfuzz import fuzz
 
-from . import backup, db, extract, lookup, ocr, publish
+from . import backup, cloud, db, extract, lookup, ocr, publish
 
 log = logging.getLogger("library")
-wake_ocr, wake_online, stop = threading.Event(), threading.Event(), threading.Event()
+wake_ocr, wake_online, wake_publish, stop = (threading.Event() for _ in range(4))
 state = {"online": "", "ai": "", "publish": ""}   # last problem of each kind, shown in Admin
 COPY = ["title", "subtitle", "author", "publisher", "place", "year", "language", "subject"]
 
@@ -184,16 +184,23 @@ def upkeep_loop():
             state["backup"] = f"Backup failed: {e}"
         else:
             state["backup"] = ""
-        if db.setting("auto_publish") == "1" and db.secrets().get("github_token"):
+        stop.wait(1800)
+
+
+def publish_loop():
+    """Firebase takes changes within a minute. GitHub Pages rebuilds slowly, so files go up every half hour."""
+    while not stop.is_set():
+        wake_publish.clear()
+        if db.setting("auto_publish") == "1" and publish.ready():
             try:
                 publish.push()
                 state["publish"] = ""
             except Exception as e:
                 state["publish"] = str(e)
-        stop.wait(1800)
+        wake_publish.wait(60 if cloud.connected() and not state["publish"] else 1800 if not cloud.connected() else 300)
 
 
 def start():
-    for f in (ocr_loop, online_loop, upkeep_loop):
+    for f in (ocr_loop, online_loop, upkeep_loop, publish_loop):
         threading.Thread(target=f, daemon=True, name=f.__name__).start()
     log.info("started %s", datetime.now())

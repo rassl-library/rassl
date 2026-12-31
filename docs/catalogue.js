@@ -31,13 +31,36 @@ export function search(books, query) {
   return { hits: out.sort((a, b) => b[0] - a[0]).slice(0, 20).map(x => x[1]), close: true };
 }
 
+let base = '';
+async function fromFirebase(c) {
+  base = `${c.firestore || 'https://firestore.googleapis.com'}/v1/projects/${c.projectId}/databases/(default)/documents/`;
+  const get = async p => { const r = await fetch(base + p); if (r.status === 404) return null; if (!r.ok) throw 0; return (await r.json()).fields; };
+  for (let tries = 0; tries < 3; tries++) {
+    const s = await get('catalogue/status');
+    if (!s) return [[], { on_loan: {} }];   // nothing published yet
+    const version = s.version.stringValue, status = JSON.parse(s.status.stringValue);
+    // Keep the list between visits: it is only downloaded again when a book was added or changed
+    const store = await globalThis.caches?.open('books').catch(() => null), key = `books-${version}`;
+    const kept = await store?.match(key);
+    if (kept) return [await kept.json(), status];
+    const parts = await Promise.all([...Array(+s.parts.integerValue).keys()].map(i => get(`catalogue/books-${i}`)));
+    if (parts.some(p => p?.version.stringValue !== version)) continue;   // republished while we were reading
+    const bytes = parts.map(p => Uint8Array.from(atob(p.data.bytesValue), x => x.charCodeAt(0)));
+    const text = await new Response(new Blob(bytes).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    if (store) { for (const k of await store.keys()) await store.delete(k); await store.put(key, new Response(text)); }
+    return [JSON.parse(text), status];
+  }
+  throw 0;
+}
+
 if (typeof document !== 'undefined') start();
 async function start() {
   const $ = id => document.getElementById(id), el = (t, text, cls) => { const e = document.createElement(t); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   let books, away, shown = 50, result;
   try {
     const get = async f => { const r = await fetch(f, { cache: 'no-cache' }); if (!r.ok) throw 0; return r.json(); };
-    const [b, s] = await Promise.all([get('data/books.json'), get('data/status.json')]);
+    const cloud = location.pathname.startsWith('/catalogue/') ? {} : await get('firebase-config.json');
+    const [b, s] = cloud.projectId ? await fromFirebase(cloud) : await Promise.all([get('data/books.json'), get('data/status.json')]);
     books = prepare(b); away = s.on_loan;
     if (s.updated) $('updated').textContent = 'Availability last updated ' + new Date(s.updated).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' }) + '.';
   } catch { $('count').textContent = 'The catalogue could not be loaded. Check your connection and reload the page.'; return; }
@@ -52,7 +75,13 @@ async function start() {
     const dl = el('dl');
     for (const [k, v] of [['Subtitle', b.s], ['Publisher', [b.p, b.pl].filter(Boolean).join(', ')], ['Edition', b.e], ['Volume', b.v], ['Language', b.l], ['Subject', b.u], ['ISBN', b.i], ['Call number', b.c], ['Library number', b.id]])
       if (v) dl.append(el('dt', k), el('dd', v));
-    d.append(s, dl); li.append(d); return li;
+    d.append(s, dl); li.append(d);
+    // Fetched only when a visitor opens the book, to stay inside the free allowance
+    if (b.k && base) d.addEventListener('toggle', async () => {
+      const f = await fetch(`${base}covers/${b.k}`).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (f) { const i = el('img', '', 'cover'); i.alt = `Cover of ${b.t}`; i.src = 'data:image/jpeg;base64,' + f.fields.jpeg.bytesValue; d.insertBefore(i, dl); }
+    }, { once: true });
+    return li;
   }
   function draw() {
     $('list').replaceChildren(...result.hits.slice(0, shown).map(item));

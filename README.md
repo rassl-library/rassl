@@ -62,15 +62,25 @@ A book is filed without review only when the barcode, the online record and the 
 |---|---|---|
 | Google Books | [Google Cloud console](https://console.cloud.google.com/apis/library/books.googleapis.com): enable Books API, create an API key | Recommended. Without it Google often refuses |
 | Gemini | [Google AI Studio](https://aistudio.google.com/apikey) | Optional. Leave billing off and it cannot cost anything. On the free tier Google may use what is sent; only book photos are sent |
-| GitHub token | [Fine-grained token](https://github.com/settings/personal-access-tokens/new): only this repository, **Contents: Read and write** | Needed to publish |
 
 ## Public website
 
-1. Merge this code into `main`.
-2. In the repository, open **Settings, Pages**, choose **Deploy from a branch**, `main`, folder `/docs`.
-3. Add the GitHub token in Admin and press **Publish now**. After that, changes are published every 30 minutes.
+GitHub Pages hosts the search page. Firebase Firestore holds the book list, what is on loan, and small front covers. Everything fits the free Spark plan, so never add a payment card.
 
-The site is then at `https://rassl-library.github.io/rassl/`. To show it at `royalasiaticsociety.lk/library`, add this to that page:
+1. In the [Firebase console](https://console.firebase.google.com), signed in as `rassl.library@gmail.com`, create a project.
+2. **Firestore Database**: create a database in Standard edition, location `asia-south1` (Mumbai), production mode. Under **Rules**, paste `firebase/firestore.rules` and publish.
+3. **Authentication**: turn on **Google** under Sign-in method. Under Settings, Authorized domains, add `localhost`.
+4. **Project settings**: add a web app and copy `projectId`, `apiKey` and `authDomain` into `docs/firebase-config.json`. These identify the project and are not secret; the rules protect the data.
+5. In the GitHub repository open **Settings, Pages** and choose `main` and `/docs`.
+6. In the library app open Admin, press **Sign in with Google** once, then **Publish now**.
+
+After that, changes appear on the website within about a minute. Do not turn on Firebase Storage: it needs a paid plan. If it is ever on, use `firebase/storage.rules`, which keeps it shut.
+
+To hand the project over, add the new owner under Project settings, Users and permissions. To change the admin account, change the address in `firebase/firestore.rules` and in `library/cloud.py`.
+
+Without a project in `docs/firebase-config.json`, the app publishes files to this repository with a GitHub token instead, without covers.
+
+The site is at `https://rassl-library.github.io/rassl/`. To show it at `royalasiaticsociety.lk/library`, add this to that page:
 
 ```html
 <iframe src="https://rassl-library.github.io/rassl/" title="Library catalogue" style="width:100%;height:90vh;border:0"></iframe>
@@ -90,6 +100,7 @@ Python (Flask, SQLite) and plain JavaScript, no build step. `library/` is the lo
 pip install -r requirements.txt pytest
 python -m pytest tests
 node --test tests/detector.test.mjs
+npx firebase-tools emulators:exec --project demo-rassl --only auth,firestore "python -m pytest tests/test_firebase.py"
 ```
 
 The cover-reading tests need Tesseract with `sin` and `tam`, the Noto fonts and Playwright. They are skipped otherwise.

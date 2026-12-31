@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Only book details and small cover photos are stored here. Members and loans stay on the library computer.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The one account that may change anything. It must be signed in with Google.
+    function isLibrary() {
+      return request.auth != null
+        && request.auth.token.email == 'rassl.library@gmail.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // The book list and what is on loan: anyone can read, only the library can write.
+    match /catalogue/{part} {
+      allow get: if true;
+      allow list, write: if isLibrary();
+    }
+
+    // Cover photos, opened one at a time. Listing is closed so nobody can use up the free allowance in one request.
+    match /covers/{cover} {
+      allow get: if true;
+      allow list, delete: if isLibrary();
+      allow create, update: if isLibrary()
+        && request.resource.data.keys().hasOnly(['jpeg'])
+        && request.resource.data.jpeg is bytes
+        && request.resource.data.jpeg.size() < 60000;
+    }
+
+    match /{everythingElse=**} {
+      allow read, write: if false;
+    }
+  }
+}

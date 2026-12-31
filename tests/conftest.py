@@ -15,9 +15,9 @@ from library import app, db
 def client():
     db.init()
     with db.tx() as c:
-        for t in ("loans", "books", "members", "settings", "audit"):
+        for t in ("loans", "books", "members", "settings", "audit", "public_covers"):
             c.execute(f"DELETE FROM {t}")
-    db.save_secrets(password="", github_token="", gemini_key="")
+    db.save_secrets(password="", github_token="", gemini_key="", firebase_login="")
     a = app.create_app()
     c = a.test_client()
     c.environ_base["HTTP_X_LIBRARY"] = "1"

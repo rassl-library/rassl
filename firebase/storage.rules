@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// Firebase Storage is not used, because it needs a paid plan. Covers are in Firestore. If Storage is ever turned on, it stays shut.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{everything=**} {
+      allow read, write: if false;
+    }
+  }
+}

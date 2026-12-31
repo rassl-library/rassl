@@ -23,7 +23,7 @@ DEFAULTS = {
     "auto_accept": "1", "keep_covers": "thumb",
     "online_check": "1", "ai_model": "gemini-flash-lite-latest",
     "github_repo": "rassl-library/rassl", "github_branch": "main", "github_path": "docs/data",
-    "auto_publish": "1", "backup_folder": "",
+    "auto_publish": "1", "publish_covers": "1", "backup_folder": "",
     "card_back": "If found, please return this card to the Royal Asiatic Society of Sri Lanka.",
 }
 
@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS loans(
   issued_at TEXT NOT NULL, due TEXT NOT NULL, returned_at TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_loan ON loans(book_id) WHERE returned_at IS NULL;
 CREATE INDEX IF NOT EXISTS loans_member ON loans(member_id);
+CREATE TABLE IF NOT EXISTS public_covers(key TEXT PRIMARY KEY);   -- photos already on the website
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
 """
