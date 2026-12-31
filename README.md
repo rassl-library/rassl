@@ -13,12 +13,26 @@ Library system for the Royal Asiatic Society of Sri Lanka. It runs on one comput
 
 ## Install (Windows 10 or 11)
 
-1. Install [Python 3.12](https://www.python.org/downloads/).
-2. On GitHub choose **Code, Download ZIP** and unpack it, for example to `C:\Library`.
-3. Double-click `setup.bat`. It needs internet once. It also installs Tesseract, which reads Sinhala and Tamil.
-4. Double-click `start.bat`. The first screen asks you to set the staff password.
+On the library computer, open **PowerShell** from the Start menu, paste this line and press Enter:
 
-If setup says Tesseract is missing, install it from <https://github.com/UB-Mannheim/tesseract/wiki> and run `setup.bat` again.
+```powershell
+irm https://raw.githubusercontent.com/iamarasinghe96/rassl/main/install.ps1 | iex
+```
+
+It installs Git, Python and Tesseract, puts the system in `C:\RASSL` and adds a **RASSL Library** icon to the desktop. Say Yes if Windows asks for permission. The first time you open it, you set the staff password.
+
+## Updates
+
+The desktop icon gets the newest version from `main` each time the system is opened, then starts it. To update a computer that is already running the system, close its black window and double-click the icon again.
+
+- No token is needed, because this repository is public.
+- Without internet, the present version starts as usual.
+- If an update cannot be installed or does not load, it is undone and the previous version starts.
+- The database is backed up before each update, and `data` is never touched.
+
+Whatever is merged into `main` reaches the library, so test changes on a branch first.
+
+If setup says Tesseract is missing, install it from <https://github.com/UB-Mannheim/tesseract/wiki> and run `C:\RASSL\setup.bat`.
 On Linux or macOS, install Tesseract, then run `./setup.sh` and `.venv/bin/python run.py`.
 
 ## Scanning
@@ -67,8 +81,6 @@ The site is then at `https://iamarasinghe96.github.io/rassl/`. To show it at `ro
 Everything private is in the `data` folder: database, photos, backups, password and keys. This repository is public, so `data` is excluded from it. Never upload that folder.
 
 A backup is made daily and the last 30 are kept. Set a **second backup folder** on a USB drive or synced folder in Admin; otherwise a broken disk loses everything. Backups do not contain the password or keys.
-
-To update the program, replace the program files and keep `data`.
 
 ## For developers
 
