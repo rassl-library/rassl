@@ -185,10 +185,10 @@ async function membersPage() {
 
 async function printCard(id) {
   const [m, a] = await Promise.all([api('members/' + id), api('admin')]);
-  await printSheet(html`<div class="card"><header>Royal Asiatic Society<br>of Sri Lanka</header>
+  await printSheet(html`<div class="card"><header><img src="/catalogue/logo-white.png" alt="">Royal Asiatic Society<br>of Sri Lanka</header>
       <div class="who">${m.photo ? html`<img class="pic" src="/api/image/members/${m.photo}" alt="">` : html`<div class="pic"></div>`}<div><b>${m.name}</b><span>${m.type} member</span><span>${m.expires ? 'Valid until ' + day(m.expires) : 'Life membership'}</span></div></div>
       <footer><img src="/api/barcode/${encodeURIComponent(m.member_no)}.svg" alt=""><span>${m.member_no}</span></footer></div>
-    <div class="card back"><b>Library membership card</b><p>${a.settings.card_back}</p><i></i><small>Signature</small></div>`, 'size:85.6mm 54mm;margin:0');
+    <div class="card back"><img src="/catalogue/logo-navy.png" alt=""><b>Library membership card</b><p>${a.settings.card_back}</p><i></i><small>Signature</small></div>`, 'size:85.6mm 54mm;margin:0');
   await api(`members/${id}/card`, {});
 }
 
@@ -298,7 +298,7 @@ async function route() {
 async function begin() {
   const s = await api('session');
   if (s.staff) { $('#top').hidden = false; addEventListener('hashchange', route); return route(); }
-  show(page, html`<form class="login"><h1>${s.first_run ? 'Set a staff password' : 'Library desk'}</h1><p>${s.first_run ? 'Everyone who works at the desk uses this one password. Write it down somewhere safe.' : 'Royal Asiatic Society of Sri Lanka'}</p>
+  show(page, html`<form class="login"><img src="/catalogue/logo-navy.png" alt=""><h1>${s.first_run ? 'Set a staff password' : 'Library desk'}</h1><p>${s.first_run ? 'Everyone who works at the desk uses this one password. Write it down somewhere safe.' : 'Royal Asiatic Society of Sri Lanka'}</p>
     <label>Password<input type="password" name="password" required autofocus autocomplete="${s.first_run ? 'new-password' : 'current-password'}"></label><button class="main">${s.first_run ? 'Set password' : 'Sign in'}</button></form>`);
   $('form').onsubmit = attempt(async e => { await api('login', values(e.target)); location.reload(); });
 }
