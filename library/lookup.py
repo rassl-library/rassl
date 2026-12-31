@@ -1,6 +1,7 @@
 """Double-check what the camera read against free library catalogues and, optionally, Google's free AI tier."""
 import base64
 import re
+import time
 
 import requests
 from rapidfuzz import fuzz, process
@@ -37,6 +38,24 @@ def _year(s):
     return m[0] if m else ""
 
 
+def _name(s):
+    """Knox, Robert becomes Robert Knox."""
+    p = [x.strip() for x in s.split(",")]
+    return f"{p[1]} {p[0]}" if len(p) == 2 and all(p) else s
+
+
+def looser(title, author):
+    """Other searches to try when the exact words find nothing, because the camera misread a letter or two."""
+    text = f"{title} {author}"
+    fixed = re.sub(r"\w*[^\W\d_]\w*", lambda m: m[0].translate(str.maketrans("105", "los")), text)
+    fixed = re.sub("vv", "w", re.sub("rn", "m", fixed))
+    out = [fixed] if fixed != text else []
+    words = [w for w in db.norm(text).split() if len(w) > 2 and w not in ("the", "and", "for", "from", "with")]
+    if len(words) >= 3:   # leave out one word at a time, longest first: long words are misread most often
+        out += [" ".join(w for w in words if w != bad) for bad in sorted(set(words), key=len, reverse=True)[:5]]
+    return out
+
+
 def open_library(isbn=None, title="", author=""):
     q = f"isbn:{isbn}" if isbn else " ".join([title, author]).strip()
     d = _get("https://openlibrary.org/search.json", {
@@ -48,7 +67,7 @@ def open_library(isbn=None, title="", author=""):
         years = x.get("publish_year") or []
         langs = x.get("language") or []
         out.append({"source": "Open Library", "title": x.get("title", ""), "subtitle": x.get("subtitle", ""),
-                    "author": ", ".join((x.get("author_name") or [])[:3]),
+                    "author": ", ".join(dict.fromkeys(_name(a) for a in (x.get("author_name") or [])[:3])),
                     # A search result covers every edition; only state what is the same for all of them.
                     "publisher": first("publisher") if len(x.get("publisher") or []) == 1 else "",
                     "place": first("publish_place") if len(x.get("publish_place") or []) == 1 else "",
@@ -112,6 +131,15 @@ def check(isbn, title, author, ocr_text):
                     problem += " Add a free Google Books key below."
         if found:
             break
+    if not found and reached and len(title) > 3:
+        for q in looser(title, author):
+            time.sleep(.4)
+            try:
+                found = [f for f in open_library(title=q) if score(f, ocr_text, title) >= .6]
+            except Offline:
+                break
+            if found:
+                break
     if not reached and searches:
         raise Offline("No online catalogue could be reached")
     for f in found:

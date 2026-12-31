@@ -216,3 +216,21 @@ def test_sinhala_back_cover(client, drawn):
     b = client.get(f"/api/books/{scan(client, drawn, 'si_front.png', 'si_back.png')}").json
     assert (b["isbn"], b["isbn_source"], b["year"], b["language"]) == ("9789552034565", "text", "1998", "Sinhala")
     assert "ගොඩගේ" in b["publisher"]
+
+
+def test_misread_titles_are_searched_again(client, monkeypatch):
+    asked = []
+    def catalogue(isbn=None, title="", author=""):
+        asked.append(title)
+        words = db.norm(f"{title} {author}").split()
+        return [dict(MATCH, isbn="")] if set(words) <= set("the mahavamsa wilhelm geiger ceylon".split()) else []
+    monkeypatch.setattr(lookup, "open_library", catalogue)
+    monkeypatch.setattr(lookup, "google_books", lambda **k: [])
+    monkeypatch.setattr(lookup.time, "sleep", lambda s: None)
+    for title, author in (("The Mahavarnsa", "Wilhelrn Geiger"), ("The Mahavqmsa", "Wilhelm Geiger")):
+        found, _ = lookup.check(None, title, author, f"{title} {author}")
+        assert found and found[0]["title"] == "The Mahāvaṃsa"
+    asked.clear()
+    assert lookup.check(None, "Completely unknown words here", "Nobody Known", "x")[0] == []
+    assert len(asked) <= 7
+    assert lookup._name("Knox, Robert") == "Robert Knox"
