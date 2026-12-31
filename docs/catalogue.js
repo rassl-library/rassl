@@ -95,10 +95,13 @@ async function start() {
     draw();
     const u = new URL(location); $('q').value ? u.searchParams.set('q', $('q').value) : u.searchParams.delete('q'); history.replaceState(null, '', u);
   }
+  // Someone who searches from far down the list should see the first result, just under the bar
+  const show = () => { run(); const top = $('results').offsetTop - document.querySelector('header form').offsetHeight - 20; if (scrollY > Math.max(0, top)) scrollTo(0, Math.max(0, top)); };
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) $('q').focus({ preventScroll: true });   // on phones this would open the keyboard
   let t; $('q').value = new URL(location).searchParams.get('q') || '';
-  $('q').oninput = () => { clearTimeout(t); t = setTimeout(run, 120); };
-  $('lang').onchange = $('free').onchange = run;
-  $('form').onsubmit = e => { e.preventDefault(); run(); };
+  $('q').oninput = () => { clearTimeout(t); t = setTimeout(show, 120); };
+  $('lang').onchange = $('free').onchange = show;
+  $('form').onsubmit = e => { e.preventDefault(); clearTimeout(t); show(); if (matchMedia('(pointer: coarse)').matches) $('q').blur(); };
   $('more').onclick = () => { shown += 50; draw(); };
   run();
 }

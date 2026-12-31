@@ -1,31 +1,34 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Library catalogue, Royal Asiatic Society of Sri Lanka</title>
 <meta name="description" content="Search the books of the Royal Asiatic Society of Sri Lanka and see which are available.">
+<meta name="theme-color" content="#14245c">
+<meta property="og:title" content="Library catalogue, Royal Asiatic Society of Sri Lanka">
+<meta property="og:description" content="Search the Society's books and see which are available.">
+<meta property="og:type" content="website">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="catalogue.css">
+<a class="skip" href="#results">Skip to the books</a>
 <header>
   <div class="wrap">
-    <p class="society"><img src="logo-white.png" alt="" width="400" height="381">Royal Asiatic Society of Sri Lanka</p>
-    <h1>Find a book in the library</h1>
-    <form role="search" id="form">
-      <div class="leaf"><i></i><input type="search" id="q" aria-label="Title, author, subject or ISBN" placeholder="Title, author, subject or ISBN" autocomplete="off" autofocus><i></i></div>
-      <div class="filters">
-        <label>Language <select id="lang"><option value="">Any</option></select></label>
-        <label><input type="checkbox" id="free"> Available now</label>
-      </div>
-    </form>
+    <a class="brand" href="./"><img src="logo-white.png" alt="" width="400" height="381"><span><h1>Library catalogue</h1><small>Royal Asiatic Society of Sri Lanka</small></span></a>
+    <form role="search" id="form"><i></i><input type="search" id="q" aria-label="Search by title, author, subject or ISBN" placeholder="Title, author or ISBN" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><i></i></form>
+    <a class="home" href="https://royalasiaticsociety.lk/" target="_top">Society website</a>
   </div>
 </header>
-<main class="wrap">
-  <p id="count" role="status">Loading the catalogue</p>
+<main class="wrap" id="results" tabindex="-1">
+  <div class="tools">
+    <p id="count" role="status">Loading the catalogue</p>
+    <label><select id="lang" aria-label="Language"><option value="">Any language</option></select></label>
+    <label><input type="checkbox" id="free"> Available now</label>
+  </div>
   <ul id="list"></ul>
   <button id="more" hidden>Show more books</button>
 </main>
-<footer class="wrap"><p id="updated"></p></footer>
+<footer><div class="wrap"><p id="updated"></p><a href="https://royalasiaticsociety.lk/" target="_top">Royal Asiatic Society of Sri Lanka</a></div></footer>
 <noscript><p class="wrap">This page needs JavaScript to search the catalogue.</p></noscript>
 <script type="module" src="catalogue.js"></script>
 </html>
