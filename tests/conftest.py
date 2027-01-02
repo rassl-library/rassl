@@ -8,12 +8,13 @@ sys.path[:0] = [str(Path(__file__).parent.parent), str(Path(__file__).parent)]
 
 import pytest
 
-from library import app, cloud, db
+from library import app, cloud, db, lookup
 
 
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(cloud, "config", dict)   # tests must never reach the real website
+    monkeypatch.setattr(lookup, "national", lambda **k: [])   # nor any real catalogue
     db.init()
     with db.tx() as c:
         for t in ("loans", "books", "members", "settings", "audit", "public_covers"):

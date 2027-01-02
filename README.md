@@ -51,7 +51,7 @@ Many older books have no barcode and little on the cover. For those, turn on **A
 
 1. **Barcode.** The ISBN barcode is read directly. Its check digit exposes misreads.
 2. **Offline text reading.** RapidOCR finds the lines and reads Latin script. Tesseract reads Sinhala and Tamil lines. Both run on this computer.
-3. **Free library catalogues.** Open Library and Google Books are searched by ISBN, or by title and author. The record is compared with the words on the cover.
+3. **Free library catalogues.** Sri Lanka's National Virtual Union Catalogue (best for Sinhala and Tamil), Open Library and Google Books are searched by ISBN, or by title and author. The record is compared with the words on the cover.
 4. **Gemini AI, optional.** Only for books steps 1 to 3 could not confirm. The free allowance is limited, so these wait in a queue and continue the next day.
 
 A book is filed without review only when the barcode, the online record and the cover all agree, and no other copy exists. Everything else goes to Review, with suggestions to accept by clicking.

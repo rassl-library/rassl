@@ -27,7 +27,7 @@ function suggestions(b) {
   if (!b.suggestions.length) return html`<p class="quiet">${{
     pending: 'Waiting to be checked online.', missing: 'Not found in the online catalogues. Check the details against the photos.', none: 'Not checked online.', found: '',
   }[b.online]}${b.ai === 'pending' ? ' An AI check will follow if a key is set in Admin.' : ''}</p>`;
-  return html`${b.suggestions.map((s, i) => html`<div class="suggest"><header><b>${s.source}</b>${s.score !== undefined ? html`<span>${Math.round(s.score * 100)}% match with the cover</span>` : ''}
+  return html`${b.suggestions.map((s, i) => html`<div class="suggest"><header><b>${s.source}</b>${s.score !== undefined ? html`<span>${Math.round(s.score * 100)}% match</span>` : ''}
     <button type="button" data-all="${i}">Use all</button></header>
     ${Object.keys(LABEL).filter(k => s[k]).map(k => html`<button type="button" class="pick" data-s="${i}" data-k="${k}"><small>${LABEL[k]}</small>${s[k]}</button>`)}</div>`)}`;
 }
@@ -51,7 +51,7 @@ async function reviewPage() {
     const b = await api('books/' + b0.id), l = await lists();
     show(page, html`<section class="review"><div>${photos(b)}<details><summary>All text read from the photos</summary><pre>${b.ocr_text}</pre></details></div>
       <form><h1>${b.accession} <small>${plural(r.total, 'book')} to review</small></h1>${dupes(b)}${fields(b)}
-        <div class="bar"><button class="main">Confirm and next</button><button type="button" id="skip">Skip</button><button type="button" id="again">Check online again</button><button type="button" class="bad" id="del">Delete</button></div>
+        <div class="bar"><button class="main">Confirm and next</button><button type="button" id="skip">Skip</button><button type="button" id="again">Check online again</button><button type="button" id="google">Search Google</button><button type="button" class="bad" id="del">Delete</button></div>
         <p class="quiet">Ctrl and Enter also confirms.</p></form>
       <aside><h2>Suggestions</h2>${suggestions(b)}</aside>${l}</section>`);
     wireSuggestions(page, b);
@@ -61,6 +61,11 @@ async function reviewPage() {
     $('#skip').onclick = attempt(async () => { skipped.add(b.id); await next(); });
     $('#again').onclick = attempt(async () => { await api('books/' + b.id, bookValues(f)); await api(`books/${b.id}/recheck`, {}); skipped.add(b.id); toast('Will be checked again shortly'); await next(); });
     $('#del').onclick = attempt(async () => { if (!confirm(`Delete ${b.accession}? It can be restored from Books, Deleted.`)) return; await api('books/' + b.id, { status: 'deleted' }); await next(); });
+    $('#google').onclick = () => {   // the same search a person would type, using whatever is in the form now
+      const isbn = f.isbn.value.trim(), words = [f.title.value, f.author.value].map(x => x.trim()).filter(Boolean).join(' ');
+      if (!words && !isbn) return toast('Type a title or ISBN first');
+      open(`https://www.google.com/search?q=${encodeURIComponent(words ? `${words} ${{ Sinhala: 'පොත', Tamil: 'நூல்' }[f.language.value] || 'book'}` : isbn)}`, '_blank', 'noopener');
+    };
     f.title.focus();
   }
   await next();
@@ -244,7 +249,7 @@ async function adminPage() {
       <h2>Recent activity</h2><ul class="plain log">${a.log.map(l => html`<li><time>${l.at.replace('T', ' ').slice(0, 16)}</time> ${l.action}${l.detail ? ': ' + l.detail : ''}</li>`)}</ul></div>
     <form id="set"><h2>Settings</h2>
       <h3>Loans and members</h3>${t('loan_days', 'Loan period in days')}${t('max_loans', 'Books per member')}${t('member_types', 'Membership types, separated by commas')}${t('card_back', 'Text on the back of the card')}${t('accession_prefix', 'Accession number starts with')}${t('member_prefix', 'Member number starts with')}
-      <h3>Checking scanned books</h3>${on('online_check', 'Check details against Open Library and Google Books')}${on('auto_accept', 'File a book without review when its barcode and cover both match the online record')}
+      <h3>Checking scanned books</h3>${on('online_check', 'Check details against the National Union Catalogue, Open Library and Google Books')}${on('auto_accept', 'File a book without review when its barcode and cover both match the online record')}
       <label>Cover photos after review<select name="keep_covers">${[['thumb', 'Keep small copies'], ['full', 'Keep full size'], ['none', 'Delete them']].map(([v, l]) => html`<option value="${v}" ${v === s.keep_covers ? 'selected' : ''}>${l}</option>`)}</select></label>
       ${key('google_books_key', 'Google Books key', 'Free. Without one, Google often refuses because its shared daily limit is used up.')}
       ${key('gemini_key', 'Gemini key', `Free, optional. Used only for books the catalogues could not confirm. ${a.ai_waiting} waiting. Do not turn on billing.`)}${t('ai_model', 'Gemini model')}

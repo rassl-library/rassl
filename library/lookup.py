@@ -2,6 +2,7 @@
 import base64
 import re
 import time
+import xml.etree.ElementTree as ET
 
 import requests
 from rapidfuzz import fuzz, process
@@ -20,7 +21,7 @@ class Offline(Exception):
     """No usable answer right now: no internet, or a quota is used up. Try again later."""
 
 
-def _get(url, params):
+def _get(url, params, read=lambda r: r.json()):
     try:
         r = HTTP.get(url, params=params, timeout=15)
     except requests.RequestException as e:
@@ -28,8 +29,8 @@ def _get(url, params):
     if r.status_code != 200:
         raise Offline(f"{url.split('/')[2]} answered {r.status_code}")
     try:
-        return r.json()
-    except ValueError:
+        return read(r)
+    except (ValueError, ET.ParseError):
         raise Offline("unreadable answer") from None
 
 
@@ -96,6 +97,70 @@ def google_books(isbn=None, title="", author=""):
     return out
 
 
+UNION = "https://unioncatalogue.dlp.gov.lk"
+DC = "{http://purl.org/dc/elements/1.1/}"
+
+
+def national(isbn=None, title="", author=""):
+    """Sri Lanka's National Virtual Union Catalogue: records typed by librarians, in the book's own script.
+
+    Uses the RSS feed it offers for every search. Many libraries hold the same book, so equal records are merged.
+    """
+    rss = _get(UNION + "/Search/Results", {"lookfor": isbn or f"{title} {author}".strip(), "type": "AllFields",
+                                           "sort": "relevance", "limit": 20, "view": "rss"}, lambda r: ET.fromstring(r.content))
+    groups = {}
+    for x in rss.iter("item"):
+        full = x.findtext("title") or ""
+        name, _, sub = full.partition(" : ")
+        rec = {"source": "National Union Catalogue", "title": _tidy(name.split(" = ")[0]), "subtitle": _tidy(sub),
+               "author": _name(_tidy(x.findtext(DC + "creator") or x.findtext("author") or "")), "publisher": "", "place": "",
+               "year": _year(x.findtext(DC + "date")), "language": "", "subject": "", "isbn": "",
+               "record": (x.findtext("link") or "").rsplit("/", 1)[-1]}
+        groups.setdefault((db.norm(rec["title"]), db.norm(rec["author"])), []).append(rec)
+    out = []
+    for same in sorted(groups.values(), key=len, reverse=True):
+        years = {r["year"] for r in same if r["year"]}
+        best = next((r for r in same if r["year"]), same[0])
+        out.append({**best, "editions": len(years)})
+    return out
+
+
+def _tidy(s):
+    return re.sub(r"\s+", " ", s or "").strip(" /:=;,.")
+
+
+def _marc(raw):
+    """Library exchange format: {tag: [[(subfield code, text), ...], ...]}"""
+    text = raw.decode("utf-8", "replace")
+    head, *data = text.split("\x1e")
+    tags = [head[i:i + 3] for i in range(24, len(head), 12)]
+    out = {}
+    for tag, field in zip(tags, data):
+        out.setdefault(tag, []).append([(p[0], p[1:]) for p in field.split("\x1f")[1:] if p])
+    return out
+
+
+def national_details(rec, isbn=None):
+    """Fill in what the search feed leaves out: publisher, place, language, subject and ISBN."""
+    if not re.fullmatch(r"[\w.-]+", rec["record"]):
+        return
+    m = _get(f"{UNION}/Record/{rec['record']}/Export", {"style": "MARC"}, lambda r: _marc(r.content))
+    get = lambda tag, code: next((v for f in m.get(tag, []) for c, v in f if c == code), "")
+    ids = [i for i in (isbn13(v) for f in m.get("020", []) for c, v in f if c == "a") if i]
+    rec["isbn"] = isbn if isbn in ids else ids[0] if ids else ""
+    rec["title"] = _tidy(get("245", "a")) or rec["title"]
+    rec["subtitle"] = _tidy(get("245", "b")) or rec["subtitle"]
+    rec["language"] = CODES.get(get("041", "a")[:3].lower(), "")
+    rec["subject"] = ", ".join(dict.fromkeys(_tidy(v) for f in m.get("650", []) for c, v in f if c == "a"))
+    tag = "260" if "260" in m else "264"
+    place, pub, date = (get(tag, c) for c in "abc")
+    if pub.rstrip().endswith(":"):   # some libraries enter these one place along
+        place, pub, date = pub, date, place
+    rec.update(place=_tidy(place), publisher=_tidy(pub), year=_year(date) or rec["year"])
+    if rec["editions"] > 1 and not (isbn and rec["isbn"] == isbn):
+        rec.update(place="", publisher="", year="", isbn="")   # which edition this is, only the book can say
+
+
 def coverage(phrase, text_words):
     """How much of `phrase` appears in the words read from the cover, 0 to 1, allowing small misreads."""
     words = [w for w in db.norm(phrase).split() if len(w) > 1]
@@ -121,7 +186,7 @@ def check(isbn, title, author, ocr_text):
     found, problem, reached = [], "", False
     searches = ([{"isbn": isbn}] if isbn else []) + ([{"title": title, "author": author}] if len(title) > 3 else [])
     for args in searches:
-        for source in (open_library, google_books):
+        for source in (national, open_library, google_books):
             try:
                 found += source(**args)
                 reached = True
@@ -132,10 +197,16 @@ def check(isbn, title, author, ocr_text):
         if found:
             break
     if not found and reached and len(title) > 3:
-        for q in looser(title, author):
+        local = bool(re.search(r"[\u0b80-\u0bff\u0d80-\u0dff]", title))   # Tamil or Sinhala letters
+        words = title.split()
+        half = len(words) // 2
+        tries = [title] * bool(author) + looser(title, author)
+        if local and len(words) >= 4:   # a long title with several misread letters: one half may be clean
+            tries += [" ".join(words[:half]), " ".join(words[half:])]
+        for q in tries:
             time.sleep(.4)
             try:
-                found = [f for f in open_library(title=q) if score(f, ocr_text, title) >= .6]
+                found = [f for f in (national if local else open_library)(title=q) if score(f, ocr_text, title) >= .6]
             except Offline:
                 break
             if found:
@@ -144,6 +215,14 @@ def check(isbn, title, author, ocr_text):
         raise Offline("No online catalogue could be reached")
     for f in found:
         f["score"] = score(f, ocr_text, title)
+    found.sort(key=lambda f: f["score"], reverse=True)
+    for f in [f for f in found if f.get("record") and f["score"] >= .5][:2]:
+        try:
+            national_details(f, isbn)
+        except Offline as e:
+            problem = f"The National Union Catalogue is not answering fully: {e}."
+    for f in found:
+        f.pop("record", None), f.pop("editions", None)
         f["by_isbn"] = bool(isbn and f["isbn"] == isbn)
     found = [f for f in found if f["title"] and (f["by_isbn"] or f["score"] >= .5)]
     found.sort(key=lambda f: (f["by_isbn"], f["score"], sum(bool(v) for v in f.values())), reverse=True)

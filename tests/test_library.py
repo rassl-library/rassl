@@ -53,6 +53,7 @@ def scan(client, drawn, front, back):
     return r.json["id"]
 
 
+NATIONAL = lookup.national   # the real one; the client fixture switches it off
 MATCH = {"source": "Open Library", "title": "The Mahāvaṃsa", "subtitle": "The great chronicle of Ceylon", "author": "Wilhelm Geiger", "publisher": "",
          "place": "", "year": "", "language": "English", "subject": "History", "isbn": "9788120602182"}
 
@@ -87,6 +88,7 @@ def test_wrong_online_record_is_not_accepted(client, drawn, monkeypatch):
 def test_offline_books_wait_and_staff_edits_win(client, drawn, monkeypatch):
     i = scan(client, drawn, "si_front.png", "si_back.png")
     def down(**k): raise lookup.Offline("x")
+    monkeypatch.setattr(lookup, "national", down)
     monkeypatch.setattr(lookup, "open_library", down)
     monkeypatch.setattr(lookup, "google_books", down)
     with pytest.raises(lookup.Offline):
@@ -234,3 +236,29 @@ def test_misread_titles_are_searched_again(client, monkeypatch):
     assert lookup.check(None, "Completely unknown words here", "Nobody Known", "x")[0] == []
     assert len(asked) <= 7
     assert lookup._name("Knox, Robert") == "Robert Knox"
+
+
+def test_national_catalogue_gives_full_sinhala_records(client, monkeypatch):
+    item = lambda rid, title, author, year: f"<item><title>{title}</title><link>https://x/Record/{rid}</link><dc:creator>{author}</dc:creator><dc:date>{year}</dc:date></item>"
+    feed = lambda *i: f'<rss xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>{"".join(i)}</channel></rss>'.encode()
+    fields = [("020", "a9789553124289"), ("041", "asin"), ("245", "aකාසි =\x1fbCoins/\x1fcතාරකා"), ("260", "bනුගේගොඩ :\x1fcසරසවි ප්‍රකාශකයෝ,\x1fa2021."), ("650", "aනවකතා")]
+    marc = ("0" * 24 + "".join(t + "0" * 9 for t, _ in fields) + "\x1e" + "".join(f"  \x1f{v}\x1e" for _, v in fields) + "\x1d").encode()
+    answers = {"rss": feed(item("a.1", "කාසි /", "වාසලමුදලිආරච්චි, තාරකා", 2021), item("b.2", "කාසි", "වාසලමුදලිආරච්චි,තාරකා", 2021))}
+    class Answer:
+        status_code = 200
+        def __init__(self, content): self.content = content
+    monkeypatch.setattr(lookup.HTTP, "get", lambda url, params, timeout: Answer(marc if "Export" in url else answers["rss"]))
+    monkeypatch.setattr(lookup, "national", NATIONAL)
+    for other in ("open_library", "google_books"):
+        monkeypatch.setattr(lookup, other, lambda **k: [])
+    monkeypatch.setattr(lookup.time, "sleep", lambda s: None)
+    (got,), _ = lookup.check("9789553124289", "කාසි", "තාරකා වාසලමුදලිආරච්චි", "කාසි තාරකා වාසලමුදලිආරච්චි")
+    assert (got["title"], got["author"], got["publisher"], got["place"], got["year"], got["language"], got["by_isbn"]) == (
+        "කාසි", "තාරකා වාසලමුදලිආරච්චි", "සරසවි ප්‍රකාශකයෝ", "නුගේගොඩ", "2021", "Sinhala", True)
+    assert "record" not in got
+    # Several editions and no ISBN to tell them apart: the edition details are left for a person
+    answers["rss"] = feed(item("a.1", "කාසි", "වාසලමුදලිආරච්චි, තාරකා", 2013), item("b.2", "කාසි", "වාසලමුදලිආරච්චි, තාරකා", 2021))
+    (got,), _ = lookup.check(None, "කාසි", "තාරකා", "කාසි තාරකා වාසලමුදලිආරච්චි")
+    assert got["title"] == "කාසි" and not (got["year"] or got["publisher"] or got["isbn"])
+    answers["rss"] = b"<html><p>down for maintenance"
+    assert "unreadable" in lookup.check(None, "කාසි", "", "කාසි")[1]
