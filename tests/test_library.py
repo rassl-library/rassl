@@ -283,3 +283,25 @@ def test_long_sinhala_subtitle_is_not_taken_for_an_author():
     line = lambda text, h, y: {"text": text, "h": h, "y": y, "x": 0, "conf": .9}
     g = extract.guess([line("ලොව වටා යාත්‍රා කළ පළමුවැන්නා", 22, 1), line("ෆර්ඩිනන්ඩ් මැගලන්", 90, 2)], [line("පොත්\u200c එකතුව", 27, 1)])
     assert g["title"] == "ෆර්ඩිනන්ඩ් මැගලන්" and "author" not in g and "publisher" not in g
+
+
+def test_number_title_and_author_in_another_script(client, monkeypatch):
+    """A real cover: 08:45, a novel by GIHAN MENDIS, catalogued nationally as 08 : 45 : ... by ගිහාන් මෙන්ඩිස්."""
+    line = lambda text, h, y, conf=.99: {"text": text, "h": h, "y": y, "x": 0, "conf": conf}
+    front = [line("08:45", 112, 70), line("5 80530 @e.?", 33, 201, .58), line("ANOVELBY", 27, 888), line("GIHAN MENDIS", 40, 914)]
+    g = extract.guess(front)
+    assert (g["title"], g["author"]) == ("08:45", "Gihan Mendis")
+    assert extract.guess([line("The Mahavamsa", 60, 1), line("1912", 62, 2)])["title"] == "The Mahavamsa"   # a date is not a title
+    feed = ('<rss xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><item><title>08 : 45  : එක හිතක හිත් දෙකක් //</title>'
+            '<link>https://x/Record/</link><dc:creator>මෙන්ඩිස්, ගිහාන්</dc:creator></item></channel></rss>').encode()
+    class Answer:
+        status_code, content = 200, feed
+    monkeypatch.setattr(lookup.HTTP, "get", lambda url, params, timeout: Answer)
+    monkeypatch.setattr(lookup, "national", NATIONAL)
+    for other in ("open_library", "google_books"):
+        monkeypatch.setattr(lookup, other, lambda **k: [])
+    (got,), _ = lookup.check(None, g["title"], g["author"], "\n".join(l["text"] for l in front))
+    assert (got["title"], got["subtitle"], got["author"], got["score"]) == ("08:45", "එක හිතක හිත් දෙකක්", "ගිහාන් මෙන්ඩිස්", 1.0)
+    for a, b in (("වික්‍රමසිංහ", "wickramasinghe"), ("අජිත්", "ajith"), ("ගුණරත්න", "gunaratne")):
+        assert lookup.coverage(a, [b]) == 1.0
+    assert lookup.coverage("ගුණරත්න", ["mendis", "amarasinghe"]) == 0

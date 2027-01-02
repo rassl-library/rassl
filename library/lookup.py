@@ -8,7 +8,7 @@ import requests
 from rapidfuzz import fuzz, process
 
 from . import db
-from .extract import isbn13
+from .extract import isbn13, script
 
 HTTP = requests.Session()
 HTTP.headers["User-Agent"] = "library-catalogue/1.0"
@@ -110,8 +110,8 @@ def national(isbn=None, title="", author=""):
                                            "sort": "relevance", "limit": 20, "view": "rss"}, lambda r: ET.fromstring(r.content))
     groups = {}
     for x in rss.iter("item"):
-        full = x.findtext("title") or ""
-        name, _, sub = full.partition(" : ")
+        full = " ".join((x.findtext("title") or "").split())
+        name, _, sub = re.sub(r"^(\d+) : (?=\d)", r"\1:", full).partition(" : ")   # 08 : 45 is one title
         rec = {"source": "National Union Catalogue", "title": _tidy(name.split(" = ")[0]), "subtitle": _tidy(sub),
                "author": _name(_tidy(x.findtext(DC + "creator") or x.findtext("author") or "")), "publisher": "", "place": "",
                "year": _year(x.findtext(DC + "date")), "language": "", "subject": "", "isbn": "",
@@ -148,9 +148,10 @@ def national_details(rec, isbn=None):
     get = lambda tag, code: next((v for f in m.get(tag, []) for c, v in f if c == code), "")
     ids = [i for i in (isbn13(v) for f in m.get("020", []) for c, v in f if c == "a") if i]
     rec["isbn"] = isbn if isbn in ids else ids[0] if ids else ""
-    rec["title"] = _tidy(get("245", "a")) or rec["title"]
-    rec["subtitle"] = _tidy(get("245", "b")) or rec["subtitle"]
-    rec["language"] = CODES.get(get("041", "a")[:3].lower(), "")
+    if script(rec["title"]):   # a number with a colon in it is split wrongly in these fields; keep the one we have
+        rec["title"] = _tidy(get("245", "a")) or rec["title"]
+        rec["subtitle"] = _tidy(get("245", "b")) or rec["subtitle"]
+    rec["language"] = CODES.get((get("041", "a") or get("041", "h"))[:3].lower(), "")
     rec["subject"] = ", ".join(dict.fromkeys(_tidy(v) for f in m.get("650", []) for c, v in f if c == "a"))
     tag = "260" if "260" in m else "264"
     place, pub, date = (get(tag, c) for c in "abc")
@@ -161,12 +162,43 @@ def national_details(rec, isbn=None):
         rec.update(place="", publisher="", year="", isbn="")   # which edition this is, only the book can say
 
 
+SINHALA = {**dict(zip("අආඇඈඉඊඋඌඍඑඒඔඕඓඖ", "a a e e i i u u ru e e o o ai au".split())),
+           **dict(zip("කඛගඝඞඟචඡජඣඤඥටඨඩඪණඬතථදධනඳපඵබභමඹයරලවශෂසහළෆ",
+                      "k k g g n ng c c j j n gn t t d d n nd t t d d n nd p p b b m mb y r l v s s s h l f".split()))}
+SIGNS = dict(zip("\u0dca\u0dcf\u0dd0\u0dd1\u0dd2\u0dd3\u0dd4\u0dd6\u0dd8\u0dd9\u0dda\u0ddb\u0ddc\u0ddd\u0dde\u0df2",
+                 ["", *"a e e i i u u ru e e ai o o au ru".split()]))
+
+
+def roman(word):
+    """Roughly how a word sounds, so that ගිහාන් on a record matches GIHAN on a cover."""
+    out = ""
+    for i, ch in enumerate(word):
+        if ch in SIGNS:
+            out += SIGNS[ch]
+        elif ch == "\u0d82":
+            out += "n"
+        elif ch in SINHALA:
+            bare = ch >= "\u0d9a" and word[i + 1:i + 2] not in SIGNS   # a consonant on its own carries an a
+            out += SINHALA[ch] + ("a" if bare else "")
+        else:
+            out += ch
+    for a, b in (("w", "v"), ("ck", "k"), ("ch", "c"), ("th", "t"), ("dh", "d"), ("sh", "s"), ("ph", "f"), ("ee", "i"), ("oo", "u")):
+        out = out.replace(a, b)
+    return re.sub(r"(.)\1", r"\1", out)
+
+
 def coverage(phrase, text_words):
     """How much of `phrase` appears in the words read from the cover, 0 to 1, allowing small misreads."""
     words = [w for w in db.norm(phrase).split() if len(w) > 1]
     if not words or not text_words:
         return 0.0
-    hit = sum(len(w) for w in words if process.extractOne(w, text_words, scorer=fuzz.ratio, score_cutoff=80))
+    def seen(w):
+        if process.extractOne(w, text_words, scorer=fuzz.ratio, score_cutoff=80):
+            return True
+        other = {"si": "en", "en": "si"}.get(script(w))   # the same name may be in Sinhala on one and English on the other
+        r, rest = roman(w), [roman(t) for t in text_words if other and script(t) == other]
+        return len(r) >= 4 and bool(process.extractOne(r, rest, scorer=fuzz.ratio, score_cutoff=80))
+    hit = sum(len(w) for w in words if seen(w))
     return hit / sum(map(len, words))
 
 
@@ -207,7 +239,9 @@ def check(isbn, title, author, ocr_text, other_isbns=()):
         for q in tries:
             time.sleep(.4)
             try:
-                more = [f for f in (national if local else open_library)(title=q) if score(f, ocr_text, title) >= .6]
+                more = []
+                for source in (national,) if local else (national, open_library):
+                    more = more or [f for f in source(title=q) if score(f, ocr_text, title) >= .6]
             except Offline:
                 break
             if more:

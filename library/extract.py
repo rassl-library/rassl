@@ -7,7 +7,9 @@ PUBLISHER = re.compile(r"\b(press|publish\w*|publications?|printers?|printing|bo
                        r"පොත්[\u200c\u200d]?\s*(?:හල|මැදුර|සමාගම)|"
                        r"සමාගම|பதிப்பக|வெளியீ|அச்சக", re.I)
 BY = re.compile(r"^\s*(?:written|translated|edited|compiled|selected|introduced|retold|with an introduction)?"
-                r"(?:\s*(?:and|&)\s*(?:translated|edited|annotated|compiled))?\s*\bby\b[\s:.-]*", re.I)
+                r"(?:\s*(?:and|&)\s*(?:translated|edited|annotated|compiled))?\s*\bby\b[\s:.-]*"
+                # "A NOVEL BY" in spaced capitals is often read as one word
+                r"|^\s*an?\s*(?:novel|novella|story|play|memoir|biography|collection)\s*by\b[\s:.-]*", re.I)
 NOT_NAME = {"the", "of", "and", "in", "on", "a", "an", "to", "for", "from", "with", "history", "edition", "volume",
             "vol", "revised", "introduction", "ceylon", "lanka", "india", "part", "new", "illustrated", "isbn"}
 
@@ -81,6 +83,10 @@ def looks_like_name(t):
 def guess(front, others=()):
     """front: [{text, h, y, conf}] in reading order. others: text lines from the back and title pages."""
     lines = [l for l in front if len(re.sub(r"[\W\d_]", "", l["text"])) >= 2 and l["conf"] >= .5]
+    # Some titles are only a number (08:45, 1984). Believe it when it is read clearly and is the largest thing there.
+    tallest = max((l["h"] for l in lines), default=0)
+    lines = [l for l in front if l in lines or (l["conf"] >= .9 and l["h"] > 1.25 * tallest
+                                                and re.fullmatch(r"\d[\d\s:.,/-]{0,8}\d", l["text"]))]
     out = {}
     back = [l["text"] for l in others]
     everything = "\n".join([l["text"] for l in front] + back)
@@ -112,6 +118,8 @@ def guess(front, others=()):
         if pub:
             out["publisher"] = tidy(pub[-1]["text"])
         out["language"] = LANGS.get(script(out["title"]), "")
+        if not script(out["title"]):   # a number is in no language, so go by the rest of the cover
+            out["language"] = LANGS.get(script(" ".join(l["text"] for l in lines if script(l["text"]) != "en")), "")
     if not out.get("publisher"):
         p = [t for t in back if PUBLISHER.search(t) and len(t) < 70 and not re.search(r"\d{4}", t)]
         out["publisher"] = tidy(p[0]) if p else ""
