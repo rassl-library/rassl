@@ -3,7 +3,8 @@ import re
 
 LANGS = {"si": "Sinhala", "ta": "Tamil", "en": "English"}
 PUBLISHER = re.compile(r"\b(press|publish\w*|publications?|printers?|printing|books|services|university|institute|society|"
-                       r"department|ministry|ltd|limited|pvt|& co|& sons|& bros|company)\b|ප්\u200d?රකාශ|මුද්\u200d?රණාල|පොත්|"
+                       r"department|ministry|ltd|limited|pvt|& co|& sons|& bros|company)\b|ප්\u200d?රකාශ|මුද්\u200d?රණාල|"
+                       r"පොත්[\u200c\u200d]?\s*(?:හල|මැදුර|සමාගම)|"
                        r"සමාගම|பதிப்பக|வெளியீ|அச்சக", re.I)
 BY = re.compile(r"^\s*(?:written|translated|edited|compiled|selected|introduced|retold|with an introduction)?"
                 r"(?:\s*(?:and|&)\s*(?:translated|edited|annotated|compiled))?\s*\bby\b[\s:.-]*", re.I)
@@ -39,6 +40,24 @@ def find_isbn(text):
         if got:
             return got
     return None
+
+
+def other_isbns(text):
+    """Every further ISBN the photos could hold: a second printed one, or the digits under a barcode with one misread.
+
+    Books do get printed with a wrong ISBN, often that of another title in the series. These are only candidates:
+    the caller must check that the record found for one agrees with the cover.
+    """
+    out = []
+    for m in re.finditer(r"(?<!\d)97[89](?:[\s\-–]?\d){10}(?!\d)", text):
+        d = re.sub(r"\D", "", m[0])
+        if isbn13(d):
+            out.insert(0, d)
+            continue
+        for i in range(3, 13):
+            out += [s for alt in {"3": "8", "8": "3", "1": "7", "7": "1", "5": "6", "6": "5", "0": "8"}.get(d[i], "")
+                    if (s := isbn13(d[:i] + alt + d[i + 1:]))]
+    return list(dict.fromkeys(out))[:4]
 
 
 def script(text):
@@ -83,7 +102,9 @@ def guess(front, others=()):
                 author = BY.sub("", l["text"]) or (rest[k + 1]["text"] if k + 1 < len(rest) else "")
                 break
         if not author:
-            names = [l for l in rest if looks_like_name(l["text"])]
+            # A Sinhala or Tamil line has no capitals to go by; five full words or more are a subtitle, not a name.
+            names = [l for l in rest if looks_like_name(l["text"])
+                     and (script(l["text"]) == "en" or sum(not w.endswith(".") for w in l["text"].split()) <= 4)]
             if names:
                 # In Sinhala and Tamil a subtitle can look like a name; the author is usually the last such line.
                 author = names[-1]["text"] if script(names[0]["text"]) != "en" else max(names, key=lambda l: l["h"])["text"]

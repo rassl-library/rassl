@@ -74,11 +74,18 @@ def barcode_isbn(img):
 
 def _tesseract(crop, langs):
     import pytesseract
-    grey = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-    f = 48 / grey.shape[0]   # Tesseract reads Tamil and Sinhala best at about this height
-    grey = cv2.resize(grey, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC if f > 1 else cv2.INTER_AREA)
     best = ("", 0.0)
-    for lang in langs:
+    for lang, second in [(l, False) for l in langs] + [(l, True) for l in langs]:
+        if second and best[1] >= .7:
+            break
+        # Tesseract reads Tamil and Sinhala best at about 48 pixels high. When unsure, look again larger and
+        # in pure black on white, which helps with pale lettering on a coloured band.
+        grey = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        f = (72 if second else 48) / grey.shape[0]
+        grey = cv2.resize(grey, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC if f > 1 else cv2.INTER_AREA)
+        if second:
+            grey = cv2.threshold(grey, 0, 255, cv2.THRESH_OTSU)[1]
+            grey = 255 - grey if np.median(grey) < 128 else grey
         try:
             d = pytesseract.image_to_data(grey, lang=lang, config="--psm 7", output_type=pytesseract.Output.DICT, timeout=20)
         except (RuntimeError, pytesseract.TesseractError):
@@ -115,7 +122,8 @@ def read(img, langs=None):
         if (conf < .85 or foreign) and langs:
             pad = int(h * .25) + 2
             t, c = _tesseract(img[max(0, y0 - pad):y1 + pad, max(0, x0 - pad):x1 + pad], langs)
-            if c > .5 and (c > conf or foreign):
+            # RapidOCR only knows Latin letters and is over 90% sure of real ones. Under 70% it is guessing at shapes.
+            if c > .5 and (c > conf or conf < .7 or foreign):
                 text, conf, foreign = t, c, False
         if script(text) in ("si", "ta"):
             # Vowel signs above and below stretch the box, so weigh in the letter width

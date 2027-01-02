@@ -262,3 +262,24 @@ def test_national_catalogue_gives_full_sinhala_records(client, monkeypatch):
     assert got["title"] == "කාසි" and not (got["year"] or got["publisher"] or got["isbn"])
     answers["rss"] = b"<html><p>down for maintenance"
     assert "unreadable" in lookup.check(None, "කාසි", "", "කාසි")[1]
+
+
+def test_misprinted_isbn_is_caught_and_the_barcode_digits_used(client, monkeypatch):
+    """A real book: the publisher printed the ISBN of another title in the series above the right barcode."""
+    text = "ෆර්ඩිනන්ඩි මැගලන්\nISBN 978-955-683-201-3\n9789556332181\nBOOK CODE 09010970"
+    assert extract.find_isbn(text) == "9789556832013"
+    others = extract.other_isbns(text)
+    assert "9789556832181" in others and len(others) <= 4   # one digit of the barcode number was misread
+    books = {"9789556832013": "තෝමස් එඩිසන්", "9789556832181": "ෆර්ඩිනන්ඩ් මැගලන්"}
+    monkeypatch.setattr(lookup, "open_library", lambda isbn=None, **k: [dict(MATCH, title=books[isbn], author="කුමාරි ගුණරත්න", isbn=isbn)] if isbn in books else [])
+    monkeypatch.setattr(lookup, "google_books", lambda **k: [])
+    monkeypatch.setattr(lookup.time, "sleep", lambda s: None)
+    found, _ = lookup.check("9789556832013", "ෆර්ඩිනන්ඩි මැගලන්", "", text, others)
+    assert [f["isbn"] for f in found] == ["9789556832181"] and not found[0]["by_isbn"] and found[0]["seen_isbn"]
+    assert "තෝමස් එඩිසන්" in found[0]["note"]
+
+
+def test_long_sinhala_subtitle_is_not_taken_for_an_author():
+    line = lambda text, h, y: {"text": text, "h": h, "y": y, "x": 0, "conf": .9}
+    g = extract.guess([line("ලොව වටා යාත්‍රා කළ පළමුවැන්නා", 22, 1), line("ෆර්ඩිනන්ඩ් මැගලන්", 90, 2)], [line("පොත්\u200c එකතුව", 27, 1)])
+    assert g["title"] == "ෆර්ඩිනන්ඩ් මැගලන්" and "author" not in g and "publisher" not in g

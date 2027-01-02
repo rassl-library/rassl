@@ -64,7 +64,8 @@ def read_photos(book_id):
 def check_online(book_id):
     b = db.row("SELECT * FROM books WHERE id=?", (book_id,))
     typed = b["isbn_source"] == "typed"
-    found, state["catalogues"] = lookup.check(b["isbn"], b["title"], b["author"], b["ocr_text"])
+    found, state["catalogues"] = lookup.check(
+        b["isbn"], b["title"], b["author"], b["ocr_text"], () if typed else extract.other_isbns(b["ocr_text"]))
     dup = duplicates(b)
     best = found[0] if found else None
     # Sure enough to file without a person: barcode or typed ISBN, a record for it, and the cover agrees.
@@ -79,6 +80,9 @@ def check_online(book_id):
                 new.update({k: best[k] for k in COPY if best.get(k)})
                 if db.setting("auto_accept") == "1" and not dup and new.get("title") and new.get("author"):
                     new.update(stage="done", verified_by=best["source"])
+            elif best and best.get("seen_isbn") and best["score"] >= .5:
+                # An ISBN seen on the book and the words on its cover lead to the same record. A person still confirms.
+                new.update({k: best[k] for k in [*COPY, "isbn"] if best.get(k)})
             elif best and best["score"] >= .8 and best["author"]:
                 # The same work, but perhaps another edition: correct the spelling only.
                 new.update({k: best[k] for k in ("title", "author") if best[k]})

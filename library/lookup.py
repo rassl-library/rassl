@@ -178,25 +178,26 @@ def score(cand, ocr_text, title_guess):
     return round(.45 * t + .3 * a + .25 * back, 3)
 
 
-def check(isbn, title, author, ocr_text):
+def check(isbn, title, author, ocr_text, other_isbns=()):
     """Search the catalogues. Returns (matches best first, problem to show in Admin).
 
     One working source is enough: a catalogue that keeps refusing must not hold up the queue.
+    If no record for `isbn` agrees with the cover, the other numbers seen on the book are tried, then title and author.
     """
     found, problem, reached = [], "", False
-    searches = ([{"isbn": isbn}] if isbn else []) + ([{"title": title, "author": author}] if len(title) > 3 else [])
+    searches = [{"isbn": i} for i in dict.fromkeys([isbn, *other_isbns]) if i] + ([{"title": title, "author": author}] if len(title) > 3 else [])
     for args in searches:
         for source in (national, open_library, google_books):
             try:
-                found += source(**args)
+                found += [{**f, "asked": args.get("isbn")} for f in source(**args)]
                 reached = True
             except Offline as e:
                 problem = f"One online catalogue is not answering, so fewer books are confirmed: {e}."
                 if source is google_books and not db.secrets().get("google_books_key"):
                     problem += " Add a free Google Books key below."
-        if found:
+        if any(score(f, ocr_text, title) >= .5 for f in found):
             break
-    if not found and reached and len(title) > 3:
+    if not any(score(f, ocr_text, title) >= .5 for f in found) and reached and len(title) > 3:
         local = bool(re.search(r"[\u0b80-\u0bff\u0d80-\u0dff]", title))   # Tamil or Sinhala letters
         words = title.split()
         half = len(words) // 2
@@ -206,26 +207,36 @@ def check(isbn, title, author, ocr_text):
         for q in tries:
             time.sleep(.4)
             try:
-                found = [f for f in (national if local else open_library)(title=q) if score(f, ocr_text, title) >= .6]
+                more = [f for f in (national if local else open_library)(title=q) if score(f, ocr_text, title) >= .6]
             except Offline:
                 break
-            if found:
+            if more:
+                found += more
                 break
     if not reached and searches:
         raise Offline("No online catalogue could be reached")
     for f in found:
         f["score"] = score(f, ocr_text, title)
     found.sort(key=lambda f: f["score"], reverse=True)
-    for f in [f for f in found if f.get("record") and f["score"] >= .5][:2]:
+    records = [f for f in found if f.get("record")]
+    low = [f for f in records if isbn and f.get("asked") == isbn and f["score"] < .5]   # the ISBN says one book, the cover another
+    for f in [f for f in records if f["score"] >= .5][:2] + low[:1]:
         try:
-            national_details(f, isbn)
+            national_details(f, f.get("asked"))
         except Offline as e:
             problem = f"The National Union Catalogue is not answering fully: {e}."
     for f in found:
         f.pop("record", None), f.pop("editions", None)
+        asked = f.pop("asked", None)
+        f["seen_isbn"] = bool(asked and f["isbn"] == asked)   # a number on the book leads to this record
         f["by_isbn"] = bool(isbn and f["isbn"] == isbn)
     found = [f for f in found if f["title"] and (f["by_isbn"] or f["score"] >= .5)]
-    found.sort(key=lambda f: (f["by_isbn"], f["score"], sum(bool(v) for v in f.values())), reverse=True)
+    found.sort(key=lambda f: (f["score"] >= .5, f["by_isbn"], f["seen_isbn"], f["score"], sum(bool(v) for v in f.values())), reverse=True)
+    if found and found[0]["score"] >= .5:
+        wrong = next((f for f in found if f["by_isbn"] and f["score"] < .5), None)
+        found = [f for f in found if f["score"] >= .5]
+        if wrong:
+            found[0]["note"] = f"ISBN {isbn} on this book belongs to another one: {wrong['title']}. Probably a misprint."
     return found[:4], problem
 
 

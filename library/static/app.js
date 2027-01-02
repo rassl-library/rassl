@@ -28,7 +28,7 @@ function suggestions(b) {
     pending: 'Waiting to be checked online.', missing: 'Not found in the online catalogues. Check the details against the photos.', none: 'Not checked online.', found: '',
   }[b.online]}${b.ai === 'pending' ? ' An AI check will follow if a key is set in Admin.' : ''}</p>`;
   return html`${b.suggestions.map((s, i) => html`<div class="suggest"><header><b>${s.source}</b>${s.score !== undefined ? html`<span>${Math.round(s.score * 100)}% match</span>` : ''}
-    <button type="button" data-all="${i}">Use all</button></header>
+    <button type="button" data-all="${i}">Use all</button></header>${s.note ? html`<p class="warn">${s.note}</p>` : ''}
     ${Object.keys(LABEL).filter(k => s[k]).map(k => html`<button type="button" class="pick" data-s="${i}" data-k="${k}"><small>${LABEL[k]}</small>${s[k]}</button>`)}</div>`)}`;
 }
 function wireSuggestions(root, b) {
